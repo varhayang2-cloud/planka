@@ -1,0 +1,70 @@
+name: mboachat
+
+services:
+  api:
+    image: node:22
+    working_dir: /workspace/server
+    command:
+      [
+        "sh",
+        "-ec",
+        "npm install --no-audit --no-fund --prefer-offline && exec node --watch index.js",
+      ]
+    restart: on-failure
+    environment:
+      - PORT=4000
+      - DONNEES_DIR=/donnees
+      - NODE_ENV=development
+      - BASE44_PREVIEW_MODE
+    volumes:
+      - ${BASE44_PROJECT_ROOT}/mboachat/server:/workspace/server
+      - mboachat-dependances-serveur:/workspace/server/node_modules
+      - mboachat-donnees:/donnees
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:4000/api/sante').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 45s
+
+  web:
+    image: node:22
+    working_dir: /workspace/client
+    command:
+      [
+        "sh",
+        "-ec",
+        "npm install --no-audit --no-fund --prefer-offline && exec npx vite --host 0.0.0.0 --port 3000",
+      ]
+    restart: on-failure
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      - API_PROXY_TARGET=http://api:4000
+      - BASE44_PREVIEW_MODE
+      - __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS
+    ports:
+      - "3000:3000"
+    volumes:
+      - ${BASE44_PROJECT_ROOT}/mboachat/client:/workspace/client
+      - mboachat-dependances-client:/workspace/client/node_modules
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+volumes:
+  mboachat-donnees:
+  mboachat-dependances-client:
+  mboachat-dependances-serveur:
